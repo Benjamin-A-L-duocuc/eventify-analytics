@@ -123,7 +123,7 @@ def _cargar_base() -> tuple[list[dict], list[dict]]:
 
 
 st.sidebar.title("Eventify Analytics")
-st.sidebar.caption("API REST FastAPI + MongoDB + Streamlit")
+
 
 if st.sidebar.button("Actualizar datos", width="stretch"):
     st.cache_data.clear()
@@ -137,10 +137,10 @@ st.sidebar.divider()
 st.sidebar.caption(f"API: {api_client.API_BASE_URL}")
 
 
+
 def render_indicadores() -> None:
     st.header("Indicadores clave de negocio")
     st.caption(
-        "KPIs calculados sobre las colecciones ordenes_compra, eventos y "
         "resenas_evaluaciones mediante agregaciones de MongoDB."
     )
 
@@ -150,31 +150,56 @@ def render_indicadores() -> None:
         mostrar_error(exc)
         return
 
+    # Tarjetas principales
     col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Recaudación total", f"${kpis['total_recaudado']:,.0f}")
-    col2.metric("Órdenes confirmadas", f"{kpis['total_ordenes_confirmadas']:,}")
-    col3.metric("Ticket promedio por orden", f"${kpis['ticket_promedio']:,.0f}")
-    col4.metric("Satisfacción promedio", f"{kpis['satisfaccion_promedio']:.2f} / 5")
+
+    col1.metric(
+        "Recaudación total",
+        f"${kpis['total_recaudado']:,.0f}"
+    )
+
+    col2.metric(
+        "Tasa de ocupación",
+        f"{kpis['tasa_ocupacion']:.2f} %"
+    )
+
+    col3.metric(
+        "Ticket promedio por orden",
+        f"${kpis['ticket_promedio']:,.0f}"
+    )
+
+    col4.metric(
+        "Satisfacción promedio",
+        f"{kpis['satisfaccion_promedio']:.2f} / 5"
+    )
 
     st.divider()
+
+    
+    # Tabla de indicadores de apoyo
     detalle = pd.DataFrame(
         [
-            ("Tasa de ocupación de eventos activos", f"{kpis['tasa_ocupacion']:.2f} %"),
-            ("Tickets vendidos en eventos activos", f"{kpis['tickets_vendidos']:,}"),
-            ("Stock inicial de eventos activos", f"{kpis['stock_inicial_total']:,}"),
-            ("Eventos activos", f"{kpis['total_eventos_activos']:,}"),
-            ("Eventos exitosos", f"{kpis['total_eventos_exitosos']:,}"),
-            ("Porcentaje de eventos exitosos", f"{kpis['porcentaje_eventos_exitosos']:.2f} %"),
+            ("Órdenes confirmadas", f"{kpis.get('total_ordenes_confirmadas', 0):,}"),
+            ("Tickets vendidos", f"{kpis.get('tickets_vendidos', 0):,}"),
+            ("Stock inicial", f"{kpis.get('stock_inicial_total', 0):,}"),
+            ("Eventos activos", f"{kpis.get('total_eventos_activos', 0):,}"),
+            ("Eventos exitosos", f"{kpis.get('eventos_exitosos', 0):,}"),
+            (
+                "Porcentaje de eventos exitosos",
+                f"{kpis.get('porcentaje_exitosos_general', 0):.2f} %",
+            ),
         ],
         columns=["Indicador de apoyo", "Valor"],
     )
+
+    st.subheader("Detalle de indicadores")
     st.dataframe(detalle, hide_index=True, width="stretch")
 
 
 def render_consulta_compras() -> None:
     st.subheader("Consulta 1: compras y gasto por ciudad")
     st.caption(
-        "Pipeline con $lookup, $unwind y $group. Permite elegir un usuario y "
+        
         "opcionalmente filtrar por ciudad."
     )
 
@@ -779,7 +804,7 @@ def admin_ordenes() -> None:
         confirmado = st.checkbox("Confirmada", value=True, key="co_confirmado")
         items_df = st.data_editor(
             _df_items(),
-            num_rows="dynamic",
+            num_rows="dynamic",   
             key="co_items",
             width="stretch",
         )
@@ -1088,3 +1113,5 @@ elif seccion == "Consultas analíticas":
     render_consultas()
 else:
     render_administracion()
+
+

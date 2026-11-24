@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 
+
 class KPIResponse(BaseModel):
     tasa_ocupacion: float
     ticket_promedio: float
@@ -13,8 +14,22 @@ class KPIResponse(BaseModel):
     tickets_vendidos: int
     stock_inicial_total: int
     total_eventos_activos: int
-    total_eventos_exitosos: int
-    porcentaje_eventos_exitosos: float
+
+    # Indicadores generales
+    total_eventos: int
+    eventos_exitosos: int
+    porcentaje_exitosos_general: float
+
+    # Indicadores de eventos finalizados
+    total_eventos_finalizados: int
+    eventos_finalizados_exitosos: int
+    porcentaje_exitosos_finalizados: float
+
+    # Indicadores de eventos próximos
+    total_eventos_proximos: int
+    eventos_proximos_exitosos: int
+    porcentaje_exitosos_proximos: float
+
 
 
 class UsuarioResumen(BaseModel):

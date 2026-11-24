@@ -7,7 +7,7 @@ use('eventify_db');
     print("No se encontró el usuario indicado.");
   } else {
     db.ordenes_compra.aggregate([
-      { $match: { usuario_id: usuario._id, estado: "confirmada" } },
+      { $match: { usuario_id: usuario._id, estado: "confirmada", confirmado: true } },
       {
         $lookup: {
           from: "eventos",

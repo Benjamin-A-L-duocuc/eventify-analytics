@@ -1,6 +1,5 @@
 from backend.database import db
-from backend.services.consultas_service import ConsultasService
-
+from backend.utils.helpers import ahora_utc
 
 class KPIService:
     """Consolida los indicadores clave de negocio de Eventify."""
@@ -14,7 +13,6 @@ class KPIService:
     def get_kpis() -> dict:
         stock = KPIService._unico(
             [
-                {"$match": {"activo": True}},
                 {
                     "$project": {
                         "stock_inicial": {"$sum": "$tickets_disponibles.stock_inicial"}
@@ -26,7 +24,7 @@ class KPIService:
         )
         stock_inicial_total = int(stock.get("stock_inicial_total", 0))
 
-        ventas_activas = KPIService._unico(
+        ventas_eventos = KPIService._unico(
             [
                 {"$match": {"estado": "confirmada", "confirmado": True}},
                 {"$unwind": "$items"},
@@ -45,11 +43,10 @@ class KPIService:
                     }
                 },
                 {"$unwind": "$evento"},
-                {"$match": {"evento.activo": True}},
                 {"$group": {"_id": None, "tickets_vendidos": {"$sum": "$tickets_vendidos"}}},
             ]
         )
-        tickets_vendidos = int(ventas_activas.get("tickets_vendidos", 0))
+        tickets_vendidos = int(ventas_eventos.get("tickets_vendidos", 0))
 
         recaudacion = KPIService._unico(
             [
@@ -82,23 +79,166 @@ class KPIService:
             float(satisfaccion[0]["satisfaccion_promedio"]) if satisfaccion else 0.0
         )
 
-        total_eventos_activos = db["eventos"].count_documents({"activo": True})
-        ventas = ConsultasService.ventas_por_evento(limite=1000)
-        total_eventos_exitosos = sum(1 for venta in ventas if venta.get("etiqueta") == "Exitoso")
 
+        ahora = ahora_utc()
+
+        resumen_eventos = KPIService._unico(
+            [
+                {
+                    "$lookup": {
+                        "from": "ordenes_compra",
+                        "let": {"id_evento": "$_id"},
+                        "pipeline": [
+                            {
+                                "$match": {
+                                    "$expr": {
+                                        "$and": [
+                                            {"$eq": ["$evento_id", "$$id_evento"]},
+                                            {"$eq": ["$estado", "confirmada"]},
+                                            {"$eq": ["$confirmado", True]},
+                                        ]
+                                    }
+                                }
+                            },
+                            {"$unwind": "$items"},
+                            {
+                                "$group": {
+                                    "_id": None,
+                                    "tickets_vendidos": {
+                                        "$sum": "$items.cantidad"
+                                    },
+                                }
+                            },
+                        ],
+                        "as": "ventas",
+                    }
+                },
+                {
+                    "$addFields": {
+                        "tickets_vendidos": {
+                            "$ifNull": [
+                                {"$arrayElemAt": ["$ventas.tickets_vendidos", 0]},
+                                0,
+                            ]
+                        },
+                        "stock_inicial": {
+                            "$sum": "$tickets_disponibles.stock_inicial"
+                        },
+                    }
+                },
+                {
+                    "$addFields": {
+                        "porcentaje_venta": {
+                            "$cond": [
+                                {"$gt": ["$stock_inicial", 0]},
+                                {
+                                    "$multiply": [
+                                        {
+                                            "$divide": [
+                                                "$tickets_vendidos",
+                                                "$stock_inicial",
+                                            ]
+                                        },
+                                        100,
+                                    ]
+                                },
+                                0,
+                            ]
+                        }
+                    }
+                },
+                {
+                    "$addFields": {
+                        "exitoso": {"$gte": ["$porcentaje_venta", 70]}
+                    }
+                },
+                {
+                    "$facet": {
+                        "general": [
+                            {
+                                "$group": {
+                                    "_id": None,
+                                    "total": {"$sum": 1},
+                                    "exitosos": {
+                                        "$sum": {
+                                            "$cond": ["$exitoso", 1, 0]
+                                        }
+                                    },
+                                }
+                            }
+                        ],
+                        "finalizados": [
+                            {"$match": {"fecha_evento": {"$lte": ahora}}},
+                            {
+                                "$group": {
+                                    "_id": None,
+                                    "total": {"$sum": 1},
+                                    "exitosos": {
+                                        "$sum": {
+                                            "$cond": ["$exitoso", 1, 0]
+                                        }
+                                    },
+                                }
+                            },
+                        ],
+                        "proximos": [
+                            {"$match": {"fecha_evento": {"$gt": ahora}}},
+                            {
+                                "$group": {
+                                    "_id": None,
+                                    "total": {"$sum": 1},
+                                    "exitosos": {
+                                        "$sum": {
+                                            "$cond": ["$exitoso", 1, 0]
+                                        }
+                                    },
+                                }
+                            },
+                        ],
+                    }
+                },
+            ],
+            "eventos",
+        )
+
+        def calcular_porcentaje(datos: list) -> tuple[int, int, float]:
+            registro = datos[0] if datos else {}
+            total = int(registro.get("total", 0))
+            exitosos = int(registro.get("exitosos", 0))
+
+            porcentaje = (
+                round((exitosos / total) * 100, 2)
+                if total > 0
+                else 0.0
+            )
+
+            return total, exitosos, porcentaje
+
+        total_eventos, eventos_exitosos, porcentaje_general = (
+            calcular_porcentaje(resumen_eventos.get("general", []))
+        )
+
+        total_finalizados, finalizados_exitosos, porcentaje_finalizados = (
+            calcular_porcentaje(resumen_eventos.get("finalizados", []))
+        )
+
+        total_proximos, proximos_exitosos, porcentaje_proximos = (
+            calcular_porcentaje(resumen_eventos.get("proximos", []))
+        )
+
+        total_eventos_activos = db["eventos"].count_documents({"activo": True})
         tasa_ocupacion = (
             round((tickets_vendidos / stock_inicial_total) * 100, 2)
             if stock_inicial_total > 0
             else 0.0
         )
+
         ticket_promedio = (
-            round(total_recaudado / total_ordenes, 2) if total_ordenes > 0 else 0.0
-        )
-        porcentaje_exitosos = (
-            round((total_eventos_exitosos / total_eventos_activos) * 100, 2)
-            if total_eventos_activos > 0
+            round(total_recaudado / total_ordenes, 2)
+            if total_ordenes > 0
             else 0.0
         )
+
 
         return {
             "tasa_ocupacion": tasa_ocupacion,
@@ -109,6 +249,16 @@ class KPIService:
             "tickets_vendidos": tickets_vendidos,
             "stock_inicial_total": stock_inicial_total,
             "total_eventos_activos": total_eventos_activos,
-            "total_eventos_exitosos": total_eventos_exitosos,
-            "porcentaje_eventos_exitosos": porcentaje_exitosos,
+
+            "total_eventos": total_eventos,
+            "eventos_exitosos": eventos_exitosos,
+            "porcentaje_exitosos_general": porcentaje_general,
+
+            "total_eventos_finalizados": total_finalizados,
+            "eventos_finalizados_exitosos": finalizados_exitosos,
+            "porcentaje_exitosos_finalizados": porcentaje_finalizados,
+
+            "total_eventos_proximos": total_proximos,
+            "eventos_proximos_exitosos": proximos_exitosos,
+            "porcentaje_exitosos_proximos": porcentaje_proximos,
         }
