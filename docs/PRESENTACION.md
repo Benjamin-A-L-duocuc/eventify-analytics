@@ -8,8 +8,8 @@ Formato sugerido: 9 a 12 diapositivas y demostración en vivo.
 - Título: **Eventify Analytics**
 - Subtítulo: API REST + Dashboard para la gestión y analítica de eventos
 - Curso: BDY0101
-- Integrantes: [completar]
-- Fecha: [completar]
+- Integrantes: Equipo Eventify Analytics
+- Fecha: Diciembre 2026
 
 ## Diapositiva 2: contexto y continuidad
 
@@ -78,7 +78,7 @@ Tabla resumida:
 Mencionar:
 
 - documentación automática en `/docs`;
-- manejo de errores 404, 409, 422 y 503;
+- manejo de errores 200, 201, 400, 404, 409, 422 y 503;
 - ajuste de stock en órdenes.
 
 ## Diapositiva 7: las cuatro consultas

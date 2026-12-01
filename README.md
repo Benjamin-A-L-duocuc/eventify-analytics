@@ -1,6 +1,6 @@
 # Eventify Analytics
 
-Aplicación de análisis para la plataforma **Eventify**, construida como trabajo de la Evaluación 3 de BDY0101. Integra una API REST con FastAPI, una base de datos MongoDB y un dashboard interactivo con Streamlit.
+Aplicación de análisis para la plataforma **Eventify**, construida en la Evaluación 3 y consolidada para el Examen Transversal de BDY0101. Integra una API REST con FastAPI, una base de datos MongoDB y un dashboard interactivo con Streamlit. La versión final está etiquetada como `v1.0-final`.
 
 El dashboard **no se conecta directamente a MongoDB**: toda la lectura y escritura pasa por la API REST. Esto permite reemplazar Streamlit por otra herramienta de BI sin modificar la lógica de negocio ni los pipelines de agregación.
 
@@ -70,7 +70,8 @@ eventify_analytics/
 ├── scripts/
 │   ├── 01_eventify_colecciones.mongodb.js
 │   ├── 02_eventify_datos.mongodb.js
-│   └── 03_eventify_consultas.mongodb.js
+│   ├── 03_eventify_consultas.mongodb.js
+│   └── 04_eventify_indices_explain.mongodb.js
 ├── docs/
 │   ├── INFORME.md
 │   ├── INFORME.pdf
@@ -146,8 +147,16 @@ Los scripts crean las cuatro colecciones con validadores `$jsonSchema`, índices
 
 - `usuarios` (50 documentos)
 - `eventos` (50 documentos con `recinto` y `tickets_disponibles` embebidos)
-- `ordenes_compra` (órdenes con ítems embebidos y referencias a usuario/evento)
-- `resenas_evaluaciones` (reseñas con referencia a usuario/evento)
+- `ordenes_compra` (59 documentos con ítems embebidos y referencias a usuario/evento)
+- `resenas_evaluaciones` (51 documentos con referencia a usuario/evento)
+
+Para verificar la estrategia de indexación del Examen Transversal, ejecuta:
+
+```bash
+mongosh "TU_URI_DE_MONGO" scripts/04_eventify_indices_explain.mongodb.js
+```
+
+El script imprime `explain("executionStats")` antes y después de usar los índices estratégicos.
 
 ## Ejecución
 
@@ -184,56 +193,56 @@ Streamlit abrirá el dashboard en `http://localhost:8501`.
 
 ## Endpoints
 
-Base de la API: `http://127.0.0.1:8000/api/v1`.
+Base local: `http://127.0.0.1:8000`. Los endpoints de negocio usan el prefijo `/api/v1`; `/` y `/health` están en la raíz.
 
 ### CRUD de usuarios
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/usuarios` | Lista usuarios. Filtros: `tipo_usuario`, `activo`, `email` |
-| GET | `/usuarios/{id}` | Obtiene un usuario |
-| POST | `/usuarios` | Crea un usuario |
-| PUT | `/usuarios/{id}` | Reemplaza un usuario |
-| DELETE | `/usuarios/{id}` | Elimina un usuario sin órdenes ni reseñas asociadas |
+| GET | `/api/v1/usuarios` | Lista usuarios. Filtros: `tipo_usuario`, `activo`, `email` |
+| GET | `/api/v1/usuarios/{id}` | Obtiene un usuario |
+| POST | `/api/v1/usuarios` | Crea un usuario |
+| PUT | `/api/v1/usuarios/{id}` | Reemplaza un usuario |
+| DELETE | `/api/v1/usuarios/{id}` | Elimina un usuario sin órdenes ni reseñas asociadas |
 
 ### CRUD de eventos
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/eventos` | Lista eventos. Filtros: `ciudad`, `categoria`, `activo` |
-| GET | `/eventos/{id}` | Obtiene un evento |
-| POST | `/eventos` | Crea un evento con recinto y tickets embebidos |
-| PUT | `/eventos/{id}` | Reemplaza un evento |
-| DELETE | `/eventos/{id}` | Elimina un evento sin órdenes ni reseñas asociadas |
+| GET | `/api/v1/eventos` | Lista eventos. Filtros: `ciudad`, `categoria`, `activo` |
+| GET | `/api/v1/eventos/{id}` | Obtiene un evento |
+| POST | `/api/v1/eventos` | Crea un evento con recinto y tickets embebidos |
+| PUT | `/api/v1/eventos/{id}` | Reemplaza un evento |
+| DELETE | `/api/v1/eventos/{id}` | Elimina un evento sin órdenes ni reseñas asociadas |
 
 ### CRUD de órdenes
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/ordenes` | Lista órdenes. Filtros: `usuario_id`, `evento_id`, `estado` |
-| GET | `/ordenes/{id}` | Obtiene una orden |
-| POST | `/ordenes` | Crea una orden y descuenta stock si está confirmada |
-| PUT | `/ordenes/{id}` | Reemplaza una orden y ajusta el stock |
-| DELETE | `/ordenes/{id}` | Elimina una orden y repone stock si estaba confirmada |
+| GET | `/api/v1/ordenes` | Lista órdenes. Filtros: `usuario_id`, `evento_id`, `estado` |
+| GET | `/api/v1/ordenes/{id}` | Obtiene una orden |
+| POST | `/api/v1/ordenes` | Crea una orden y descuenta stock si está confirmada |
+| PUT | `/api/v1/ordenes/{id}` | Reemplaza una orden y ajusta el stock |
+| DELETE | `/api/v1/ordenes/{id}` | Elimina una orden y repone stock si estaba confirmada |
 
 ### CRUD de reseñas
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/resenas` | Lista reseñas. Filtros: `usuario_id`, `evento_id`, `puntuacion` |
-| GET | `/resenas/{id}` | Obtiene una reseña |
-| POST | `/resenas` | Crea una reseña única por usuario y evento |
-| PUT | `/resenas/{id}` | Reemplaza una reseña |
-| DELETE | `/resenas/{id}` | Elimina una reseña |
+| GET | `/api/v1/resenas` | Lista reseñas. Filtros: `usuario_id`, `evento_id`, `puntuacion` |
+| GET | `/api/v1/resenas/{id}` | Obtiene una reseña |
+| POST | `/api/v1/resenas` | Crea una reseña única por usuario y evento |
+| PUT | `/api/v1/resenas/{id}` | Reemplaza una reseña |
+| DELETE | `/api/v1/resenas/{id}` | Elimina una reseña |
 
 ### Consultas analíticas
 
 | Método | Ruta | Consulta de la E2 |
 |---|---|---|
-| GET | `/consultas/compras-por-usuario` | Consulta 1: `$lookup` + `$unwind` + `$group` |
-| GET | `/consultas/ventas-por-evento` | Consulta 2: reporte de ventas y ocupación |
-| GET | `/consultas/eventos-disponibles` | Consulta 3: eventos futuros filtrados por ciudad y precio |
-| GET | `/consultas/riesgo-stock` | Consulta 4: pipeline propio con `$map` y `$addFields` |
+| GET | `/api/v1/consultas/compras-por-usuario` | Consulta 1: `$lookup` + `$unwind` + `$group` |
+| GET | `/api/v1/consultas/ventas-por-evento` | Consulta 2: reporte de ventas y ocupación |
+| GET | `/api/v1/consultas/eventos-disponibles` | Consulta 3: eventos futuros filtrados por ciudad y precio |
+| GET | `/api/v1/consultas/riesgo-stock` | Consulta 4: pipeline propio con `$map` y `$addFields` |
 
 Parámetros principales:
 
@@ -242,11 +251,11 @@ Parámetros principales:
 - Consulta 3: `ciudad` (opcional), `precio_max` (por defecto 15000), `limite` (por defecto 10).
 - Consulta 4: `umbral` de bajo stock (por defecto 200), `limite` (por defecto 10).
 
-### KPIs
+### KPIs y estado
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/kpis` | Devuelve los tres KPIs de negocio y valores de apoyo |
+| GET | `/api/v1/kpis` | Devuelve los tres KPIs de negocio y valores de apoyo |
 | GET | `/health` | Estado de la API |
 | GET | `/` | Mensaje de bienvenida |
 
@@ -266,7 +275,17 @@ La rúbrica exige al menos tres KPIs calculados sobre MongoDB. Se eligieron los 
    - Fórmula: promedio de `puntuacion` en `resenas_evaluaciones`.
    - Justificación: resume la percepción de los asistentes y permite cruzar calidad con éxito comercial.
 
-Como apoyo, `/kpis` también informa la recaudación total, la cantidad de órdenes confirmadas, los tickets vendidos, el stock inicial total, los eventos activos y los eventos exitosos.
+Como apoyo, `/api/v1/kpis` también informa la recaudación total, la cantidad de órdenes confirmadas, los tickets vendidos, el stock inicial total, los eventos activos y los eventos exitosos.
+
+## Rendimiento e índices
+
+El Examen Transversal incorpora tres índices estratégicos para escenarios de alta demanda (Cyber Days), definidos en `scripts/01_eventify_colecciones.mongodb.js`:
+
+- `eventos {activo: 1, "recinto.ciudad": 1, fecha_evento: 1}`: acelera consultas de eventos futuros por ciudad.
+- `ordenes_compra {estado: 1, confirmado: 1, evento_id: 1}`: acelera reportes de ventas y KPIs.
+- `ordenes_compra {usuario_id: 1, fecha_compra: -1}`: acelera el historial de compras por usuario.
+
+`scripts/04_eventify_indices_explain.mongodb.js` genera la evidencia con `explain("executionStats")` antes/después de aplicar cada índice.
 
 ## Consultas analíticas y su origen en la E2
 
@@ -287,9 +306,12 @@ Las consultas GET se cachean por 30 segundos. Cualquier operación de escritura 
 
 ## Manejo de errores
 
+- `200`: lectura y actualización correctas.
+- `201`: creación correcta.
+- `400`: datos de negocio inválidos o error de escritura no asociado a validación de documento.
 - `404`: recurso inexistente.
 - `409`: duplicados (email, código de evento, reseña repetida, referencias asociadas).
-- `422`: datos inválidos, incluidos identificadores ObjectId mal formados.
+- `422`: validación Pydantic, ObjectId mal formado o documento rechazado por `$jsonSchema` en MongoDB.
 - `503`: error de conexión con MongoDB.
 
 ## Notas de diseño

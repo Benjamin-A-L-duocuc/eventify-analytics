@@ -1,9 +1,9 @@
 # Informe técnico: Eventify Analytics
 
 **Curso:** BDY0101
-**Evaluación:** E3 2026-2
-**Integrantes:** [completar]
-**Fecha:** [completar]
+**Evaluación:** E3 2026-2 + Examen Transversal 2026-2
+**Integrantes:** Equipo Eventify Analytics
+**Fecha:** Diciembre 2026
 
 ---
 
@@ -15,7 +15,7 @@ Eventify es una plataforma de venta de entradas para conciertos, festivales, obr
 - un módulo de visualización y analítica desarrollado con Streamlit;
 - una base de datos MongoDB que almacena las colecciones `usuarios`, `eventos`, `ordenes_compra` y `resenas_evaluaciones`.
 
-El objetivo es exponer los datos del negocio mediante endpoints HTTP, resolver las consultas complejas de la E2 y entregar un dashboard que consuma exclusivamente la API.
+El Examen Transversal consolida el sistema completo, incorporando índices estratégicos con evidencia de rendimiento, manejo semántico de errores y una demostración end-to-end. El objetivo es exponer los datos del negocio mediante endpoints HTTP, resolver las consultas complejas de la E2, entregar un dashboard que consuma exclusivamente la API y verificar la integración real entre todas las capas.
 
 ## 2. Objetivos
 
@@ -25,6 +25,8 @@ El objetivo es exponer los datos del negocio mediante endpoints HTTP, resolver l
 4. Calcular y exponer al menos tres KPIs de negocio.
 5. Construir un dashboard interactivo en Streamlit que consuma solo la API.
 6. Documentar la instalación, ejecución, endpoints, visualizaciones y decisiones de diseño.
+7. Optimizar las consultas críticas con índices estratégicos y evidencia de planes de ejecución.
+8. Garantizar respuestas HTTP semánticas y el reflejo inmediato de las operaciones CRUD en KPIs y consultas.
 
 ## 3. Arquitectura
 
@@ -36,7 +38,7 @@ Streamlit  ->  FastAPI  ->  MongoDB Atlas
 
 - **Streamlit** utiliza `requests` contra `http://127.0.0.1:8000/api/v1`. No importa `pymongo` ni conoce la cadena de conexión.
 - **FastAPI** valida las solicitudes con Pydantic, aplica reglas de negocio en la capa de servicios y ejecuta las agregaciones en MongoDB.
-- **MongoDB** almacena los documentos y aplica validadores `$jsonSchema` e índices definidos en la E2.
+- **MongoDB** almacena los documentos y aplica validadores `$jsonSchema` e índices definidos en la E2 y el Examen Transversal.
 
 ![Diagrama de arquitectura](arquitectura.png)
 
@@ -90,6 +92,14 @@ Los validadores `$jsonSchema` exigen, entre otros:
 - `ordenes_compra` por `usuario_id` y `evento_id`;
 - `resenas_evaluaciones` único por `usuario_id` y `evento_id`.
 
+Índices estratégicos añadidos en el Examen Transversal para escenarios de alta demanda (Cyber Days):
+
+- `eventos {activo: 1, "recinto.ciudad": 1, fecha_evento: 1}`: acelera la búsqueda de eventos futuros por ciudad.
+- `ordenes_compra {estado: 1, confirmado: 1, evento_id: 1}`: acelera los reportes de ventas y los KPIs.
+- `ordenes_compra {usuario_id: 1, fecha_compra: -1}`: acelera el historial de compras por usuario.
+
+El script `scripts/04_eventify_indices_explain.mongodb.js` genera evidencia con `explain("executionStats")`, comparando la ejecución natural frente al uso de cada índice.
+
 ## 5. Backend
 
 ### 5.1 Configuración y conexión
@@ -130,9 +140,12 @@ Reglas relevantes:
 
 | Situación | Código |
 |---|---|
+| Lectura o actualización correcta | 200 |
+| Creación correcta | 201 |
+| Datos de negocio inválidos o error de escritura no asociado a validación de documento | 400 |
 | Recurso inexistente | 404 |
 | Duplicado o conflicto de referencia | 409 |
-| Datos inválidos u ObjectId mal formado | 422 |
+| Validación Pydantic, ObjectId mal formado o documento rechazado por `$jsonSchema` | 422 |
 | Error de conexión con MongoDB | 503 |
 
 Los manejadores se registran en `backend/main.py`.
@@ -283,6 +296,14 @@ source .venv/bin/activate
 streamlit run frontend/app.py
 ```
 
+Para una base nueva, cargar primero los scripts de colecciones y datos:
+
+```bash
+mongosh "TU_URI_DE_MONGO" scripts/01_eventify_colecciones.mongodb.js
+mongosh "TU_URI_DE_MONGO" scripts/02_eventify_datos.mongodb.js
+mongosh "TU_URI_DE_MONGO" scripts/04_eventify_indices_explain.mongodb.js
+```
+
 Documentación interactiva: `http://127.0.0.1:8000/docs`.
 
 ## 10. Catálogo de endpoints
@@ -316,10 +337,12 @@ Pruebas recomendadas antes de la entrega:
 5. Crear, editar y eliminar un usuario y un evento de prueba desde el dashboard.
 6. Confirmar que una orden confirmada descuenta stock y que al eliminarla se repone.
 7. Confirmar que Streamlit funciona con la API detenida mostrando un error controlado.
+8. Ejecutar `scripts/04_eventify_indices_explain.mongodb.js` y revisar `executionStats` antes/después de los índices estratégicos.
+9. Probar respuestas `400`, `404` y `422` desde Swagger, incluido un documento rechazado por `$jsonSchema`.
 
 ## 12. Conclusiones y limitaciones
 
-La solución cumple con la separación por capas, expone las cuatro consultas de la E2 y agrega un dashboard operativo con KPIs y CRUD. El uso de Pydantic y de los validadores de MongoDB reduce la probabilidad de datos inválidos.
+La solución cumple con la separación por capas, expone las cuatro consultas de la E2 y agrega un dashboard operativo con KPIs y CRUD. El Examen Transversal consolida el flujo completo con índices justificados, evidencia de rendimiento y manejo semántico de errores. El uso de Pydantic y de los validadores de MongoDB reduce la probabilidad de datos inválidos.
 
 Limitaciones conocidas:
 
