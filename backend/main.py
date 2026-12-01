@@ -1,7 +1,8 @@
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pymongo.errors import DuplicateKeyError, PyMongoError
+from pymongo.errors import DuplicateKeyError, OperationFailure, PyMongoError, WriteError
 
 from backend.config import get_settings
 from backend.controllers import consultas, eventos, kpis, ordenes, resenas, usuarios
@@ -50,7 +51,40 @@ async def manejar_conflicto(request: Request, exc: Conflicto):
 
 @app.exception_handler(DatosInvalidos)
 async def manejar_datos_invalidos(request: Request, exc: DatosInvalidos):
-    return JSONResponse(status_code=422, content={"detail": str(exc)})
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@app.exception_handler(RequestValidationError)
+async def manejar_validacion_request(request: Request, exc: RequestValidationError):
+    return JSONResponse(status_code=422, content={"detail": exc.errors()})
+
+
+def _es_error_validacion_documento(exc: Exception) -> bool:
+    codigo = getattr(exc, "code", None)
+    if codigo == 121:
+        return True
+    mensaje = str(exc).lower()
+    return "document failed validation" in mensaje or "schema" in mensaje and "valid" in mensaje
+
+
+@app.exception_handler(WriteError)
+async def manejar_error_escritura(request: Request, exc: WriteError):
+    if _es_error_validacion_documento(exc):
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "El documento no cumple el $jsonSchema de MongoDB"},
+        )
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@app.exception_handler(OperationFailure)
+async def manejar_error_operacion(request: Request, exc: OperationFailure):
+    if _es_error_validacion_documento(exc):
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "El documento no cumple el $jsonSchema de MongoDB"},
+        )
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
 @app.exception_handler(DuplicateKeyError)

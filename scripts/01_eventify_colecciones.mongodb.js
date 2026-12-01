@@ -134,5 +134,13 @@ db.eventos.createIndex({ "recinto.ciudad": 1, fecha_evento: 1 });
 db.ordenes_compra.createIndex({ usuario_id: 1, evento_id: 1 });
 db.resenas_evaluaciones.createIndex({ usuario_id: 1, evento_id: 1 }, { unique: true });
 
+// 6. Índices estratégicos ET (rendimiento Cyber Days / alta demanda)
+// I1: acelera búsqueda de eventos futuros activos por ciudad (consulta 3 y catálogo)
+db.eventos.createIndex({ activo: 1, "recinto.ciudad": 1, fecha_evento: 1 });
+// I2: acelera agregaciones de ventas confirmadas por evento (consulta 2, KPIs)
+db.ordenes_compra.createIndex({ estado: 1, confirmado: 1, evento_id: 1 });
+// I3: acelera historial/validación de compras por usuario y fecha (consulta 1, CRUD órdenes)
+db.ordenes_compra.createIndex({ usuario_id: 1, fecha_compra: -1 });
+
 print("Colecciones creadas correctamente:");
 printjson(db.getCollectionNames());
